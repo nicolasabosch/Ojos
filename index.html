@@ -24,6 +24,17 @@ h1{font-size:clamp(32px,4.5vw,46px);line-height:1.05;letter-spacing:-.02em;margi
 h2{font-size:26px;line-height:1.1;margin:0 0 12px}
 p{margin:0 0 12px;max-width:68ch}
 .lead{color:var(--soft)}
+.setup{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px 28px;align-items:start;margin-top:18px}
+fieldset{border:0;margin:0;padding:0}
+legend{font-weight:700;font-size:15px;padding:0;margin-bottom:4px}
+.pick{width:max-content;display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,44px);gap:4px;padding:6px;background:var(--bowl);border-radius:12px}
+.pick button{min-height:0;padding:0;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,.3)}
+.pick button[aria-pressed=true]{background:var(--slow);border-color:var(--slow)}
+.pick .c{background:radial-gradient(circle,#fff 0 5px,transparent 6px);border-color:transparent;cursor:default}
+.how{font-size:16px}
+.how ol{margin:4px 0 6px;padding-left:1.3em}
+.how p{margin:0;color:var(--soft);font-size:15px}
+@media(max-width:600px){.setup{grid-template-columns:minmax(0,1fr)}}
 .ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:18px 0 16px}
 label{display:grid;gap:4px;font-weight:700;font-size:15px}
 select,button{font:inherit;font-size:17px;min-height:48px;border-radius:10px}
@@ -69,17 +80,20 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 <main>
 <section class="band">
   <h1>Entrenamiento de exploración</h1>
-  <p class="lead">Practicá mover la mirada hacia la zona donde ves peor. Cada ronda empieza en el centro; la flecha amarilla aparece más seguido en la zona que elijas.</p>
+  <p class="lead">Practicá mover la mirada hacia la zona donde ves peor. Cada ronda empieza en el centro; la flecha amarilla aparece más seguido en las partes que marques.</p>
+  <div class="setup">
+    <fieldset id="pickf"><legend>Dónde ves mal</legend><div class="pick" id="pick"></div></fieldset>
+    <div class="how">
+      <strong>Cómo marcarlo</strong>
+      <ol>
+        <li>Con los dos ojos abiertos, mirá fijo el punto blanco del tablero grande de abajo.</li>
+        <li>Sin mover los ojos, fijate en qué partes de la pantalla las cosas se ven borrosas, oscuras o no se ven.</li>
+        <li>Tocá esas mismas partes en el cuadro chico: se ponen naranjas. Si te equivocás, tocala otra vez para sacarla.</li>
+      </ol>
+      <p>Si no marcás nada, las flechas aparecen en toda la pantalla. Si tenés un estudio de campo visual, tu oftalmólogo te puede decir qué partes marcar.</p>
+    </div>
+  </div>
   <div class="ctl">
-    <label for="zone">Zona a entrenar
-      <select id="zone">
-        <option value="abajo">Abajo</option>
-        <option value="arriba">Arriba</option>
-        <option value="izq">Izquierda</option>
-        <option value="der">Derecha</option>
-        <option value="toda">Toda la pantalla</option>
-      </select>
-    </label>
     <label for="dur">Duración
       <select id="dur">
         <option value="1">1 minuto</option>
@@ -136,7 +150,17 @@ let run=null,tick=null,miss=null,next=null,hist;
 const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return []}};
 const save=()=>{hist=hist.slice(-30);try{localStorage.setItem(KEY,JSON.stringify(hist))}catch(e){}};
 hist=load();
-try{const z=localStorage.getItem(KEY+'-zone');if(z&&ZONES[z])$('zone').value=z}catch(e){}
+let sel=[];
+try{const c=JSON.parse(localStorage.getItem(KEY+'-cells'));if(Array.isArray(c))sel=c.filter(i=>Number.isInteger(i)&&i>=0&&i<9&&i!==4)}catch(e){}
+$('pick').innerHTML=CELLS.map((n,i)=>i===4?'<button type="button" class="c" disabled aria-label="Punto central"></button>':`<button type="button" data-i="${i}" aria-pressed="${sel.includes(i)}" aria-label="${n}"></button>`).join('');
+$('pick').addEventListener('click',e=>{
+  const b=e.target.closest('[data-i]');if(!b)return;
+  const i=+b.dataset.i;
+  sel=sel.includes(i)?sel.filter(x=>x!==i):[...sel,i];
+  b.setAttribute('aria-pressed',sel.includes(i));
+  try{localStorage.setItem(KEY+'-cells',JSON.stringify(sel))}catch(e){}
+});
+const zoneName=s=>s.cells?(!s.cells.length?'Toda la pantalla':s.cells.length>2?s.cells.length+' partes':s.cells.map(i=>CELLS[i]).join(', ')):ZONES[s.zone]||'';
 try{const d=localStorage.getItem(KEY+'-dur');if(['1','2','5'].includes(d))$('dur').value=d}catch(e){}
 
 const drawRings=()=>{
@@ -148,18 +172,13 @@ const drawRings=()=>{
 };
 const ro=new ResizeObserver(drawRings);ro.observe(board);
 
-const pick=zone=>{
+const pick=cells=>{
   const W=board.clientWidth,H=board.clientHeight,r=Math.max(18,Math.min(W,H)*.045);
   const mx=(r+10)/W,top=(r+60)/H,bot=(r+10)/H,minD=Math.min(W,H)*.18;
-  const inZone=zone!=='toda'&&Math.random()<.7;
-  for(let i=0;i<200;i++){
+  const inZone=cells.length&&Math.random()<.7;
+  for(let i=0;i<500;i++){
     let x=mx+Math.random()*(1-2*mx),y=top+Math.random()*(1-top-bot);
-    if(inZone){
-      if(zone==='abajo'&&y<.55)continue;
-      if(zone==='arriba'&&y>.45)continue;
-      if(zone==='izq'&&x>.45)continue;
-      if(zone==='der'&&x<.55)continue;
-    }
+    if(inZone&&!cells.includes(cellOf(x,y)))continue;
     if(Math.hypot((x-.5)*W,(y-.5)*H)<minD)continue;
     return {x,y,r};
   }
@@ -169,7 +188,7 @@ const pick=zone=>{
 const cellOf=(x,y)=>Math.min(2,Math.floor(y*3))*3+Math.min(2,Math.floor(x*3));
 
 const show=()=>{
-  const p=pick(run.zone);
+  const p=pick(run.cells);
   const dir=Object.values(DIRS)[Math.floor(Math.random()*4)];
   run.cur={x:p.x,y:p.y,dir,t:performance.now()};
   Object.assign(tgt.style,{left:p.x*100+'%',top:p.y*100+'%',width:p.r*2+'px',height:p.r*2+'px'});
@@ -191,12 +210,11 @@ const done=found=>{
 };
 
 const start=()=>{
-  const zone=$('zone').value;
   const dur=$('dur').value;
-  try{localStorage.setItem(KEY+'-zone',zone);localStorage.setItem(KEY+'-dur',dur)}catch(e){}
-  run={zone,trials:[],errors:0,cur:null,end:Date.now()+dur*60000};
+  try{localStorage.setItem(KEY+'-dur',dur)}catch(e){}
+  run={cells:sel.slice(),trials:[],errors:0,cur:null,end:Date.now()+dur*60000};
   $('clock').textContent=dur+':00';
-  help.hidden=true;hud.hidden=false;$('start').disabled=true;$('zone').disabled=true;$('dur').disabled=true;
+  help.hidden=true;hud.hidden=false;$('start').disabled=true;$('pickf').disabled=true;$('dur').disabled=true;
   fix.classList.remove('wait');
   $('count').textContent='0 encontrados';
   try{const f=board.requestFullscreen&&board.requestFullscreen();if(f&&f.catch)f.catch(()=>{})}catch(e){}
@@ -213,12 +231,12 @@ const finish=()=>{
   clearInterval(tick);clearTimeout(miss);clearTimeout(next);
   const r=run;run=null;
   tgt.classList.remove('on');fix.classList.add('wait');
-  help.hidden=false;hud.hidden=true;$('start').disabled=false;$('zone').disabled=false;$('dur').disabled=false;
+  help.hidden=false;hud.hidden=true;$('start').disabled=false;$('pickf').disabled=false;$('dur').disabled=false;
   try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
   if(r.trials.length){
 
     const d=new Date();
-    hist.push({date:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),zone:r.zone,trials:r.trials,errors:r.errors});
+    hist.push({date:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),cells:r.cells,trials:r.trials,errors:r.errors});
     save();
   }
   render();
@@ -246,14 +264,14 @@ const render=()=>{
       return `<div class="cell" style="background:${bg}"><b>${p.n?sec(p.avg):'·'}</b><small>${CELLS[i]}${p.miss?` · ${p.miss} sin encontrar`:''}</small></div>`;
     }).join('');
     const all=stats(last.trials),slow=per.map((p,i)=>({i,a:p.avg})).filter(p=>p.a!==null).sort((a,b)=>b.a-a.a)[0];
-    $('sum').textContent=`${last.date} · zona ${ZONES[last.zone]}: ${all.found} de ${all.n} encontrados, ${sec(all.avg)} en promedio`+(last.errors?`, ${last.errors} ${last.errors>1?'flechas equivocadas':'flecha equivocada'}.`:'.')+(slow?` La parte más lenta fue ${CELLS[slow.i].toLowerCase().replace(/\.$/,'')}.`:'');
+    $('sum').textContent=`${last.date} · zona ${zoneName(last)}: ${all.found} de ${all.n} encontrados, ${sec(all.avg)} en promedio`+(last.errors?`, ${last.errors} ${last.errors>1?'flechas equivocadas':'flecha equivocada'}.`:'.')+(slow?` La parte más lenta fue ${CELLS[slow.i].toLowerCase().replace(/\.$/,'')}.`:'');
   }
   if(!h.length){$('hist').innerHTML='<p class="empty">Acá se van a ir sumando tus sesiones para que veas si con la práctica tardás menos.</p>';return}
   $('hist').innerHTML='<div class="scroll"><table><thead><tr><th>Fecha</th><th>Zona</th><th style="text-align:right">Encontrados</th><th style="text-align:right">Promedio</th><th style="text-align:right">En la zona</th></tr></thead><tbody>'+
     h.slice().reverse().map(s=>{
-      const a=stats(s.trials),zc={abajo:[6,7,8],arriba:[0,1,2],izq:[0,3,6],der:[2,5,8]}[s.zone];
+      const a=stats(s.trials),zc=s.cells?(s.cells.length?s.cells:null):{abajo:[6,7,8],arriba:[0,1,2],izq:[0,3,6],der:[2,5,8]}[s.zone];
       const z=zc?stats(s.trials.filter(t=>zc.includes(t.c))):null;
-      return `<tr><td>${s.date}</td><td>${ZONES[s.zone]||''}</td><td class="n">${a.found}/${a.n}</td><td class="n">${sec(a.avg)}</td><td class="n">${z?sec(z.avg):'–'}</td></tr>`;
+      return `<tr><td>${s.date}</td><td>${zoneName(s)}</td><td class="n">${a.found}/${a.n}</td><td class="n">${sec(a.avg)}</td><td class="n">${z?sec(z.avg):'–'}</td></tr>`;
     }).join('')+'</tbody></table></div>';
 };
 
