@@ -80,7 +80,14 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
         <option value="toda">Toda la pantalla</option>
       </select>
     </label>
-    <button class="go" id="start" type="button">Empezar · 5 minutos</button>
+    <label for="dur">Duración
+      <select id="dur">
+        <option value="1">1 minuto</option>
+        <option value="2" selected>2 minutos</option>
+        <option value="5">5 minutos</option>
+      </select>
+    </label>
+    <button class="go" id="start" type="button">Empezar</button>
   </div>
   <div id="board" aria-label="Tablero del ejercicio">
     <svg id="rings" aria-hidden="true"></svg>
@@ -122,7 +129,7 @@ const $=id=>document.getElementById(id);
 const board=$('board'),fix=$('fix'),tgt=$('tgt'),help=$('help'),hud=$('hud'),rings=$('rings');
 const ZONES={abajo:'Abajo',arriba:'Arriba',izq:'Izquierda',der:'Derecha',toda:'Toda la pantalla'};
 const CELLS=['Arriba izq.','Arriba','Arriba der.','Izquierda','Centro','Derecha','Abajo izq.','Abajo','Abajo der.'];
-const DUR=5*60*1000,TIMEOUT=8000,PAUSE=1000,KEY='scan-training-v1';
+const TIMEOUT=8000,PAUSE=1000,KEY='scan-training-v1';
 const DIRS={ArrowUp:0,ArrowRight:90,ArrowDown:180,ArrowLeft:270};
 let run=null,tick=null,miss=null,next=null,hist;
 
@@ -130,6 +137,7 @@ const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){re
 const save=()=>{hist=hist.slice(-30);try{localStorage.setItem(KEY,JSON.stringify(hist))}catch(e){}};
 hist=load();
 try{const z=localStorage.getItem(KEY+'-zone');if(z&&ZONES[z])$('zone').value=z}catch(e){}
+try{const d=localStorage.getItem(KEY+'-dur');if(['1','2','5'].includes(d))$('dur').value=d}catch(e){}
 
 const drawRings=()=>{
   const W=board.clientWidth,H=board.clientHeight,cx=W/2,cy=H/2,m=Math.hypot(cx,cy);
@@ -184,9 +192,11 @@ const done=found=>{
 
 const start=()=>{
   const zone=$('zone').value;
-  try{localStorage.setItem(KEY+'-zone',zone)}catch(e){}
-  run={zone,trials:[],errors:0,cur:null,end:Date.now()+DUR};
-  help.hidden=true;hud.hidden=false;$('start').disabled=true;$('zone').disabled=true;
+  const dur=$('dur').value;
+  try{localStorage.setItem(KEY+'-zone',zone);localStorage.setItem(KEY+'-dur',dur)}catch(e){}
+  run={zone,trials:[],errors:0,cur:null,end:Date.now()+dur*60000};
+  $('clock').textContent=dur+':00';
+  help.hidden=true;hud.hidden=false;$('start').disabled=true;$('zone').disabled=true;$('dur').disabled=true;
   fix.classList.remove('wait');
   $('count').textContent='0 encontrados';
   try{const f=board.requestFullscreen&&board.requestFullscreen();if(f&&f.catch)f.catch(()=>{})}catch(e){}
@@ -203,7 +213,7 @@ const finish=()=>{
   clearInterval(tick);clearTimeout(miss);clearTimeout(next);
   const r=run;run=null;
   tgt.classList.remove('on');fix.classList.add('wait');
-  help.hidden=false;hud.hidden=true;$('start').disabled=false;$('zone').disabled=false;
+  help.hidden=false;hud.hidden=true;$('start').disabled=false;$('zone').disabled=false;$('dur').disabled=false;
   try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
   if(r.trials.length){
 
